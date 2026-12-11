@@ -3,10 +3,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/*.js": { "maxDuration": 60 }
+    "api/dispatch.js": { "maxDuration": 60 }
   },
   "rewrites": [
-    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/sitemap.xml", "destination": "/api/dispatch?__sv_path=sitemap" },
+    { "source": "/api/:path((?!dispatch$).+)", "destination": "/api/dispatch?__sv_path=:path" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
