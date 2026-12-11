@@ -18,8 +18,13 @@ function Login() {
 }
 
 function Dash() {
-  const [s, setS] = useState(null); useEffect(() => { adm('/stats').then(setS).catch(() => {}); }, []);
-  if (!s) return <p>{msg || 'در حال بارگذاری…'}</p>;
+  const [s, setS] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    adm('/stats').then(setS).catch((err) => setError(err.message));
+  }, []);
+  if (error) return <p className="warn" role="alert">{error}</p>;
+  if (!s) return <p role="status">در حال بارگذاری…</p>;
   return (
     <>
       <div className="stats">
