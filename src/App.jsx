@@ -324,7 +324,8 @@ function InfoPage() {
 }
 
 function Frame() {
-  const { pathname } = useLocation(); useEffect(() => scrollTo(0, 0), [pathname]);
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   return <Shell><Routes><Route path="/" element={<Home />} /><Route path="/shop" element={<Shop />} /><Route path="/product/:id" element={<Product />} /><Route path="/cart" element={<Cart />} /><Route path="/checkout" element={<Checkout />} /><Route path="/track" element={<Track />} /><Route path="/about" element={<About />} /><Route path="/contact" element={<Contact />} /><Route path="/page/:slug" element={<InfoPage />} /><Route path="*" element={<p className="empty">صفحه پیدا نشد.</p>} /></Routes></Shell>;
 }
 export default function App() {
