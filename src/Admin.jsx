@@ -43,6 +43,7 @@ function ListingChips({ l = {} }) {
 }
 
 function ImportDrafts({ onComplete }) {
+  const [publish, setPublish] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [errors, setErrors] = useState([]);
@@ -65,14 +66,14 @@ function ImportDrafts({ onComplete }) {
       for (const [index, row] of rows.entries()) {
         setProgress(`در حال بررسی ${index + 1} از ${rows.length}`);
         try {
-          const result = await adm('/import-draft', { method: 'POST', body: { title: row.title, image: row.image } });
+          const result = await adm('/import-draft', { method: 'POST', body: { title: row.title, image: row.image, publish } });
           if (result.created) created += 1;
           else existing += 1;
         } catch (error) {
           failed.push(`${row.title} — ${error.message}`);
         }
       }
-      setProgress(`${created} پیش‌نویس ثبت شد، ${existing} مورد قبلاً ثبت شده بود، ${failed.length} خطا.`);
+      setProgress(publish ? `${created + existing} محصول منتشر شد، ${failed.length} خطا.` : `${created} پیش‌نویس ثبت شد، ${existing} مورد قبلاً ثبت شده بود، ${failed.length} خطا.`);
       setErrors(failed);
       await onComplete();
     } catch (error) {
@@ -82,7 +83,8 @@ function ImportDrafts({ onComplete }) {
     }
   };
   return <details>
-    <summary>ورود گروهی پیش‌نویس‌ها</summary>
+    <summary>ورود گروهی محصولات</summary>
+    <label className="radio"><input type="checkbox" checked={publish} disabled={busy} onChange={(event) => setPublish(event.target.checked)} />نمایش در فروشگاه پس از ورود</label>
     <label>فایل محصولات (JSON) <input aria-label="فایل محصولات" type="file" accept=".json,application/json" disabled={busy} onChange={run} /></label>
     {progress && <p role="status">{progress}</p>}
     {errors.length > 0 && <ul className="warn">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}

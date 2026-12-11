@@ -49,7 +49,6 @@ function cleanProduct(b) {
     return value;
   };
   if (!b.title?.trim()) bad(400, 'عنوان محصول لازم است');
-  if (b.active !== false && !n(b.price)) bad(400, 'برای نمایش محصول در فروشگاه، قیمت را وارد کنید');
   return {
     title: b.title.trim(), brand: (b.brand || '').trim(), category: (b.category || '').trim(), price: n(b.price),
     oldPrice: n(b.oldPrice), stock: n(b.stock), sku: (b.sku || '').trim(), weight: n(b.weight),
@@ -175,7 +174,7 @@ export default async function handler(req, res) {
       const order = await transaction(async (session) => {
         const lines = [];
         for (const [id, qty] of quantities) {
-          const product = await P.findOneAndUpdate({ _id: oid(id), active: true, stock: { $gte: qty } }, {
+          const product = await P.findOneAndUpdate({ _id: oid(id), active: true, price: { $gt: 0 }, stock: { $gte: qty } }, {
             $inc: { stock: -qty, sold: qty }, $set: { updatedAt: new Date() },
           }, { session });
           if (!product) bad(409, 'موجودی یکی از کالاهای سبد کافی نیست');
@@ -229,7 +228,7 @@ export default async function handler(req, res) {
       }
     }
     if (a === 'torob' && m === 'GET') {
-      const s = await getSettings(d); const page = limitPage(q.page, 1, 100000), size = 100; const f = { active: true, 'listings.torob.status': 'live' };
+      const s = await getSettings(d); const page = limitPage(q.page, 1, 100000), size = 100; const f = { active: true, price: { $gt: 0 }, 'listings.torob.status': 'live' };
       const [list, total] = await Promise.all([P.find(f).sort({ _id: 1 }).skip((page - 1) * size).limit(size).toArray(), P.countDocuments(f)]);
       return res.json(torobFeed(list, total, { ...s, siteUrl: origin(s) }, page, size));
     }
@@ -258,12 +257,15 @@ export default async function handler(req, res) {
         const imageId = oid(imageHash.slice(0, 24));
         const productId = oid(createHash('sha256').update(title).update('\0').update(imageHash).digest('hex').slice(0, 24));
         const now = new Date();
+        const publish = body.publish === true;
         const product = cleanProduct({ title, active: false, stock: 0, images: [String(imageId)] });
         const created = await transaction(async (session) => {
           await d.collection('images').updateOne({ _id: imageId }, { $setOnInsert: { ...image, createdAt: now } }, { upsert: true, session });
-          const result = await P.updateOne({ _id: productId }, {
-            $setOnInsert: { ...product, listings: {}, createdAt: now, updatedAt: now },
-          }, { upsert: true, session });
+          const { active, ...fields } = product;
+          const update = publish
+            ? { $setOnInsert: { ...fields, listings: {}, createdAt: now }, $set: { active: true, updatedAt: now } }
+            : { $setOnInsert: { ...fields, active, listings: {}, createdAt: now, updatedAt: now } };
+          const result = await P.updateOne({ _id: productId }, update, { upsert: true, session });
           return result.upsertedCount === 1;
         });
         return res.json({ id: String(productId), created });

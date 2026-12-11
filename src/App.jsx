@@ -70,12 +70,12 @@ function Shell({ children }) {
 }
 
 function Card({ p }) {
-  const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
+  const off = p.price > 0 && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
   return (
     <Link to={'/product/' + p._id} className="card">
-      <div className="ph">{p.images?.[0] ? <img src={img(p.images[0])} alt={p.title} loading="lazy" /> : <span>بدون تصویر</span>}{off > 0 && <i className="off">٪{off.toLocaleString('fa-IR')}</i>}{p.stock < 1 && <i className="sold">ناموجود</i>}</div>
+      <div className="ph">{p.images?.[0] ? <img src={img(p.images[0])} alt={p.title} loading="lazy" /> : <span>بدون تصویر</span>}{off > 0 && <i className="off">٪{off.toLocaleString('fa-IR')}</i>}{p.price > 0 && p.stock < 1 && <i className="sold">ناموجود</i>}</div>
       <h3>{p.title}</h3>
-      <div className="pr">{p.oldPrice > p.price && <s>{fmt(p.oldPrice)}</s>}<b>{fmt(p.price)}</b></div>
+      <div className="pr">{p.price > 0 && p.oldPrice > p.price && <s>{fmt(p.oldPrice)}</s>}<b>{p.price > 0 ? fmt(p.price) : 'قیمت به‌زودی اعلام می‌شود'}</b></div>
     </Link>
   );
 }
@@ -153,11 +153,11 @@ function Product() {
   useTitle(p?.title);
   useEffect(() => {
     if (!p) return; const s = document.createElement('script'); s.type = 'application/ld+json';
-    s.text = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', name: p.title, brand: p.brand, description: p.description, image: p.images?.map((i) => location.origin + img(i)), offers: { '@type': 'Offer', priceCurrency: 'IRR', price: p.price * 10, availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } });
+    s.text = JSON.stringify({ '@context': 'https://schema.org', '@type': 'Product', name: p.title, brand: p.brand, description: p.description, image: p.images?.map((i) => location.origin + img(i)), ...(p.price > 0 && { offers: { '@type': 'Offer', priceCurrency: 'IRR', price: p.price * 10, availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' } }) });
     document.head.appendChild(s); return () => s.remove();
   }, [p]);
   if (err) return <p className="empty">{err}</p>; if (!p) return <p className="empty">در حال بارگذاری…</p>;
-  const off = p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
+  const off = p.price > 0 && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
   return (
     <article className="pdp">
       <div className="gal">
@@ -167,13 +167,13 @@ function Product() {
       <div className="info">
         <h1>{p.title}</h1>
         <p className="meta">{p.brand && <>برند: {p.brand} </>}{p.category && <>• دسته: {p.category}</>}</p>
-        <div className="pr big">{p.oldPrice > p.price && <s>{fmt(p.oldPrice)}</s>}<b>{fmt(p.price)}</b>{off > 0 && <i className="off">٪{off.toLocaleString('fa-IR')} تخفیف</i>}</div>
-        {p.stock > 0 ? (
+        <div className="pr big">{p.price > 0 && p.oldPrice > p.price && <s>{fmt(p.oldPrice)}</s>}<b>{p.price > 0 ? fmt(p.price) : 'قیمت به‌زودی اعلام می‌شود'}</b>{off > 0 && <i className="off">٪{off.toLocaleString('fa-IR')} تخفیف</i>}</div>
+        {p.price > 0 && p.stock > 0 ? (
           <div className="buy">
             <div className="qty"><button onClick={() => setQty(Math.max(1, qty - 1))} aria-label="کم کردن">−</button><span>{qty.toLocaleString('fa-IR')}</span><button onClick={() => setQty(Math.min(p.stock, qty + 1))} aria-label="زیاد کردن">+</button></div>
             <button className="btn" onClick={() => { add(p, qty); setOk(true); setTimeout(() => setOk(false), 1800); }}>{ok ? 'به سبد اضافه شد' : 'افزودن به سبد خرید'}</button>
           </div>
-        ) : <p className="warn">این محصول فعلاً ناموجود است.</p>}
+        ) : p.price > 0 && <p className="warn">این محصول فعلاً ناموجود است.</p>}
         {p.specs?.length > 0 && <table className="specs"><tbody>{p.specs.map((s, i) => <tr key={i}><th>{s.k}</th><td>{s.v}</td></tr>)}</tbody></table>}
         {p.description && <div className="desc">{p.description}</div>}
       </div>
