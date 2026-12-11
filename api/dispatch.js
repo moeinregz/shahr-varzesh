@@ -34,6 +34,11 @@ const enamadLink = (value) => {
   const url = typeof value === 'string' && URL.parse(value);
   return url && url.protocol === 'https:' && url.hostname === 'trustseal.enamad.ir' ? url.href : '';
 };
+function readImage(value) {
+  const match = typeof value === 'string' && /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match || match[2].length > 2_800_000) bad(400, 'فرمت یا حجم تصویر معتبر نیست');
+  return { type: match[1], data: Buffer.from(match[2], 'base64') };
+}
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const publicOrder = { code: 1, items: 1, total: 1, status: 1, paid: 1, payMethod: 1, _id: 0 };
 
@@ -44,7 +49,7 @@ function cleanProduct(b) {
     return value;
   };
   if (!b.title?.trim()) bad(400, 'عنوان محصول لازم است');
-  if (!n(b.price)) bad(400, 'قیمت را وارد کنید');
+  if (b.active !== false && !n(b.price)) bad(400, 'برای نمایش محصول در فروشگاه، قیمت را وارد کنید');
   return {
     title: b.title.trim(), brand: (b.brand || '').trim(), category: (b.category || '').trim(), price: n(b.price),
     oldPrice: n(b.oldPrice), stock: n(b.stock), sku: (b.sku || '').trim(), weight: n(b.weight),
@@ -54,6 +59,7 @@ function cleanProduct(b) {
 }
 
 async function pushTo(d, p, platforms) {
+  if (!p.price) bad(400, 'برای ارسال محصول به بازارگاه، ابتدا قیمت را وارد کنید');
   const settings = await getSettings(d);
   const products = d.collection('products');
   const loadImage = (id) => d.collection('images').findOne({ _id: oid(id) });
@@ -240,15 +246,33 @@ export default async function handler(req, res) {
         return res.json({ products, orders, pending, revenue: paid[0]?.t || 0, low });
       }
       if (b === 'upload' && m === 'POST') {
-        const mm = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(body.data || '');
-        if (!mm || mm[2].length > 2_800_000) bad(400, 'فرمت یا حجم تصویر معتبر نیست');
-        const r = await d.collection('images').insertOne({ type: mm[1], data: Buffer.from(mm[2], 'base64'), createdAt: new Date() }); return res.json({ id: String(r.insertedId) });
+        const image = readImage(body.data);
+        const result = await d.collection('images').insertOne({ ...image, createdAt: new Date() });
+        return res.json({ id: String(result.insertedId) });
+      }
+      if (b === 'import-draft' && m === 'POST') {
+        const title = typeof body.title === 'string' ? body.title.trim() : '';
+        if (!title || title.length > 200) bad(400, 'عنوان محصول معتبر نیست');
+        const image = readImage(body.image);
+        const imageHash = createHash('sha256').update(image.data).digest('hex');
+        const imageId = oid(imageHash.slice(0, 24));
+        const productId = oid(createHash('sha256').update(title).update('\0').update(imageHash).digest('hex').slice(0, 24));
+        const now = new Date();
+        const product = cleanProduct({ title, active: false, stock: 0, images: [String(imageId)] });
+        const created = await transaction(async (session) => {
+          await d.collection('images').updateOne({ _id: imageId }, { $setOnInsert: { ...image, createdAt: now } }, { upsert: true, session });
+          const result = await P.updateOne({ _id: productId }, {
+            $setOnInsert: { ...product, listings: {}, createdAt: now, updatedAt: now },
+          }, { upsert: true, session });
+          return result.upsertedCount === 1;
+        });
+        return res.json({ id: String(productId), created });
       }
       if (b === 'products') {
         if (!c && m === 'GET') { const f = q.q ? { title: { $regex: esc(q.q), $options: 'i' } } : {}; return res.json(await P.find(f).sort({ createdAt: -1 }).limit(500).toArray()); }
         if (!c && m === 'POST') {
           const doc = { ...cleanProduct(body), listings: {}, createdAt: new Date(), updatedAt: new Date() }; const r = await P.insertOne(doc); doc._id = r.insertedId;
-          if (Array.isArray(body.platforms) && body.platforms.length) await pushTo(d, doc, body.platforms);
+          if (doc.price && Array.isArray(body.platforms) && body.platforms.length) await pushTo(d, doc, body.platforms);
           return res.json(await P.findOne({ _id: r.insertedId }));
         }
         if (c && !e && m === 'GET') { const p = await P.findOne({ _id: oid(c) }); return p ? res.json(p) : bad(404, 'پیدا نشد'); }
@@ -257,7 +281,7 @@ export default async function handler(req, res) {
           if (body.torobEnabled === false) update.$unset = { 'listings.torob': '' };
           const p = await P.findOneAndUpdate({ _id: oid(c) }, update, { returnDocument: 'after' });
           if (!p) bad(404, 'پیدا نشد');
-          if (Array.isArray(body.platforms) && body.platforms.length) await pushTo(d, p, body.platforms); return res.json(await P.findOne({ _id: oid(c) }));
+          if (p.price && Array.isArray(body.platforms) && body.platforms.length) await pushTo(d, p, body.platforms); return res.json(await P.findOne({ _id: oid(c) }));
         }
         if (c && !e && m === 'DELETE') { await P.deleteOne({ _id: oid(c) }); return res.json({ ok: 1 }); }
         if (c && e === 'publish' && m === 'POST') { const p = await P.findOne({ _id: oid(c) }); if (!p) bad(404, 'پیدا نشد'); return res.json({ listings: await pushTo(d, p, Array.isArray(body.platforms) ? body.platforms : []) }); }

@@ -42,6 +42,53 @@ function ListingChips({ l = {} }) {
   return <span className="lchips">{Object.keys(PL).map((k) => l[k] && <em key={k} className={l[k].status} title={l[k].message}>{PL[k]}: {l[k].status === 'live' ? 'ثبت‌شده' : 'خطا'}</em>)}</span>;
 }
 
+function ImportDrafts({ onComplete }) {
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [errors, setErrors] = useState([]);
+  const run = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setErrors([]);
+    setProgress('');
+    try {
+      const rows = JSON.parse(await file.text());
+      if (!Array.isArray(rows) || !rows.length || rows.length > 250 ||
+          rows.some((row) => typeof row?.title !== 'string' || typeof row.image !== 'string')) {
+        throw new Error('فایل باید فهرستی از کالاها با نام و تصویر باشد.');
+      }
+      let created = 0;
+      let existing = 0;
+      const failed = [];
+      for (const [index, row] of rows.entries()) {
+        setProgress(`در حال بررسی ${index + 1} از ${rows.length}`);
+        try {
+          const result = await adm('/import-draft', { method: 'POST', body: { title: row.title, image: row.image } });
+          if (result.created) created += 1;
+          else existing += 1;
+        } catch (error) {
+          failed.push(`${row.title} — ${error.message}`);
+        }
+      }
+      setProgress(`${created} پیش‌نویس ثبت شد، ${existing} مورد قبلاً ثبت شده بود، ${failed.length} خطا.`);
+      setErrors(failed);
+      await onComplete();
+    } catch (error) {
+      setErrors([error.message]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <details>
+    <summary>ورود گروهی پیش‌نویس‌ها</summary>
+    <label>فایل محصولات (JSON) <input aria-label="فایل محصولات" type="file" accept=".json,application/json" disabled={busy} onChange={run} /></label>
+    {progress && <p role="status">{progress}</p>}
+    {errors.length > 0 && <ul className="warn">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
+  </details>;
+}
+
 function Products() {
   const [list, setList] = useState([]); const [q, setQ] = useState('');
   const load = () => adm('/products' + (q ? '?q=' + encodeURIComponent(q) : '')).then(setList);
@@ -51,8 +98,9 @@ function Products() {
   return (
     <>
       <div className="bar"><form onSubmit={(e) => { e.preventDefault(); load(); }}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جستجو…" /></form><span><button className="btn ghost" onClick={exp}>خروجی CSV برای پنل فروشندگان</button> <Link className="btn" to="/admin/products/new">محصول جدید</Link></span></div>
+      <ImportDrafts onComplete={load} />
       <table className="tbl"><thead><tr><th></th><th>عنوان</th><th>قیمت</th><th>موجودی</th><th>بازارگاه‌ها</th><th></th></tr></thead><tbody>
-        {list.map((p) => <tr key={p._id}><td><div className="ph sm">{p.images?.[0] && <img src={img(p.images[0])} alt="" />}</div></td><td><Link to={'/admin/products/' + p._id}>{p.title}</Link>{!p.active && <em className="off2"> (پنهان)</em>}</td><td>{fmt(p.price)}</td><td>{p.stock.toLocaleString('fa-IR')}</td><td><ListingChips l={p.listings} /></td><td><button className="link" onClick={() => del(p)}>حذف</button></td></tr>)}
+        {list.map((p) => <tr key={p._id}><td><div className="ph sm">{p.images?.[0] && <img src={img(p.images[0])} alt="" />}</div></td><td><Link to={'/admin/products/' + p._id}>{p.title}</Link>{!p.active && <em className="off2"> (پنهان)</em>}</td><td>{p.price ? fmt(p.price) : 'تعیین نشده'}</td><td>{p.stock.toLocaleString('fa-IR')}</td><td><ListingChips l={p.listings} /></td><td><button className="link" onClick={() => del(p)}>حذف</button></td></tr>)}
         {!list.length && <tr><td colSpan="6" className="empty">هنوز محصولی ندارید.</td></tr>}
       </tbody></table>
     </>
