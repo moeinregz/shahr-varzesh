@@ -91,9 +91,8 @@ async function zarinpal(path, payload) {
 export default async function handler(req, res) {
   try {
     const url = new URL(req.url, 'http://x');
-    const requestedPath = url.pathname === '/api/dispatch'
-      ? url.searchParams.get('__sv_path') || ''
-      : url.pathname.replace(/^\/api\/?/, '');
+    const routedPath = url.pathname === '/api/dispatch' ? url.searchParams.get('__sv_path') || '' : url.pathname;
+    const requestedPath = routedPath === '/sitemap.xml' ? 'sitemap' : routedPath.replace(/^\/api\/?/, '');
     const [a, b, c, e] = requestedPath.split('/').filter(Boolean);
     const q = Object.fromEntries(url.searchParams); const m = req.method; const body = req.body || {};
     if (a === 'health' && m === 'GET') {
